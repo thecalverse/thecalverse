@@ -3352,8 +3352,26 @@ input, textarea, [contenteditable="true"], [contenteditable="true"] *, .note-edi
   transform:scale(1.15);
 }
 .ipad-frame.is-view-mode .canvas-sticky-corner-del,
-.ipad-paper-sheet.is-view-mode .canvas-sticky-corner-del{
+.ipad-paper-sheet.is-view-mode .canvas-sticky-corner-del,
+.ipad-frame.is-view-mode .canvas-item-corner-del,
+.ipad-paper-sheet.is-view-mode .canvas-item-corner-del{
   display:none !important;
+}
+.canvas-item.canvas-washi .canvas-item-corner-del{
+  top:-8px;
+  right:-8px;
+  width:22px;
+  height:22px;
+  font-size:11px;
+  z-index:20;
+}
+.canvas-item.canvas-sticker .canvas-item-corner-del{
+  top:-6px;
+  right:-6px;
+  width:20px;
+  height:20px;
+  font-size:11px;
+  z-index:20;
 }
 
 /* Clean Page Heading Strip (Above Paper Canvas, Not In Page) */
@@ -15884,9 +15902,12 @@ function upgradeLegacyIpadElements(editorEl){
     if(!item.querySelector(".canvas-resize-handle")){
       item.insertAdjacentHTML("beforeend", '<div class="canvas-resize-handle" data-dir="se" title="Drag corner to resize">⤡</div>');
     }
-    // Direct corner delete on sticky notes
+    // Direct corner delete on sticky notes, washi tape, and stickers
     if(item.classList.contains("canvas-sticky") && !item.querySelector(".canvas-sticky-corner-del")){
       item.insertAdjacentHTML("afterbegin", '<button type="button" class="canvas-sticky-corner-del" onclick="deleteCanvasSticky(this, event)" title="Delete Sticky Note">✕</button>');
+    }
+    if((item.classList.contains("canvas-washi") || item.classList.contains("canvas-sticker")) && !item.querySelector(".canvas-item-corner-del")){
+      item.insertAdjacentHTML("afterbegin", '<button type="button" class="canvas-sticky-corner-del canvas-item-corner-del" onclick="deleteCanvasItemDirect(this, event)" title="Remove">✕</button>');
     }
 
     // 4. Combined typography pill on item bar
@@ -16163,6 +16184,7 @@ function insertIpadWashiTape(pattern="washi-blush"){
   const html = `
     <div class="canvas-item canvas-washi is-selected" id="${id}" data-type="washi" data-washi-pattern="${pattern}" data-custom-font="patrick" data-custom-font-size="14" data-rotation="-6" data-text-color="dark" style="left:${pos.left}px;top:${pos.top}px;width:220px;transform:rotate(-6deg);z-index:${getNextCanvasZIndex()};" contenteditable="false">
       ${barHtml}
+      <button type="button" class="canvas-sticky-corner-del canvas-item-corner-del" onclick="deleteCanvasItemDirect(this, event)" title="Remove Washi Tape">✕</button>
       <div class="washi-tape-strip ${pattern}">
         <div class="washi-tape-label" contenteditable="true" spellcheck="false" data-placeholder="Tape label / Write here..." style="font-family:'Patrick Hand',cursive;font-size:14px;">Washi Tape Label ✨</div>
       </div>
@@ -16269,6 +16291,7 @@ function insertIpadSticker(stickerEmoji){
   const html = `
     <div class="canvas-item canvas-sticker is-selected" id="${id}" data-type="sticker" data-rotation="0" style="left:${pos.left}px;top:${pos.top}px;width:64px;z-index:${getNextCanvasZIndex()};" contenteditable="false">
       ${barHtml}
+      <button type="button" class="canvas-sticky-corner-del canvas-item-corner-del" onclick="deleteCanvasItemDirect(this, event)" title="Remove Sticker">✕</button>
       <div class="canvas-sticker-glyph">${stickerEmoji}</div>
       <div class="canvas-rotate-handle" title="Drag to freely rotate to any degree">↻</div>
       <div class="canvas-resize-handle" data-dir="se" title="Drag corner to resize width & height in all ways">⤡</div>
@@ -16283,6 +16306,22 @@ function insertIpadSticker(stickerEmoji){
   queueIpadSave();
   if(typeof recordJournalCanvasHistory === 'function') recordJournalCanvasHistory();
   showToast(`Added sticker ${stickerEmoji} ✨ Drag, resize or rotate!`);
+}
+
+function deleteCanvasItemDirect(btn, e){
+  if(e){
+    try { e.stopPropagation(); } catch(_){}
+    try { e.preventDefault(); } catch(_){}
+  }
+  const item = btn.closest(".canvas-item");
+  if(item){
+    const isWashi = item.classList.contains("canvas-washi");
+    item.remove();
+    queueIpadSave();
+    queueNoteSave();
+    if(typeof recordJournalCanvasHistory === 'function') recordJournalCanvasHistory();
+    showToast(isWashi ? "Washi tape removed 🗑️" : "Sticker removed 🗑️");
+  }
 }
 
 function deleteCanvasSticky(btn, e){
@@ -16884,6 +16923,13 @@ function initIpadCanvasEngine(){
   sheet.addEventListener("pointerdown", (e) => {
     // When pen / highlighter / eraser is chosen, nothing can move or be selected on the sheet!
     if(ipadActiveTool !== "select") return;
+    const directItemDel = e.target.closest(".canvas-item-corner-del");
+    if(directItemDel){
+      e.stopPropagation();
+      e.preventDefault();
+      deleteCanvasItemDirect(directItemDel, e);
+      return;
+    }
     const directDel = e.target.closest(".canvas-sticky-corner-del, .sticky-inline-del-btn");
     if(directDel){
       e.stopPropagation();
